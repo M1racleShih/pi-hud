@@ -1,12 +1,14 @@
 # pi-hud
 
-Planned provider quota and API balance support: [implementation plan (Chinese)](docs/PROVIDER-LIMITS-PLAN.zh-CN.md). The first slice is **implemented and default-off**: `quota.enabled` turns on GLM personal/team plan queries (see [Quota support](#provider-quota-support-experimental-default-off)).
-
 English | [简体中文](README.zh-CN.md)
 
-A passive, event-driven HUD extension for [Pi](https://github.com/earendil-works/pi), inspired by [claude-hud](https://github.com/jarrodwatts/claude-hud). It shows model/context snapshots, bounded tool-category activity, observed token/cost counters, an **opt-in full-session usage ledger**, opt-in agent/task progress, and an **opt-in, default-off provider quota row**. The default surface takes over Pi's built-in footer (an owner-approved switch after the acceptance rounds documented in `docs/`); `surface: "widget"` restores the named widget next to the built-in footer instead.
+**See your model, context, tool activity and usage in Pi's terminal.**
 
-**No runtime dependencies. No prompt injection. No network requests while the quota feature is off (the default). Git probing is off by default.** The only token-stream listener is a pinned bridge that samples **one first-token timestamp per assistant message** to power the `spd*` generation-speed field (algorithm and cost bounds: [docs/TOKEN-SPEED.zh-CN.md](docs/TOKEN-SPEED.zh-CN.md)); every further delta is ignored by an O(1) fused guard. History reads exist only behind the opt-in `usageScope: "session"` and are confined to one audited module. Network reads exist only behind the opt-in quota feature and are confined to one audited transport module.
+pi-hud adds a compact heads-up display to [Pi](https://github.com/earendil-works/pi). Follow tool outcomes while the agent works, and choose how much usage information to show. Inspired by [claude-hud](https://github.com/jarrodwatts/claude-hud).
+
+[Preview](#preview) · [Install](#install) · [Commands](#commands) · [Configuration](docs/CONFIGURATION.md)
+
+> **Local install; not published to npm.** Full-session accounting and provider quota queries are optional and off by default. The context value is a snapshot of the last completed response; cost values are estimates. See [what the numbers mean](#what-the-numbers-actually-mean) and [host compatibility](docs/VERIFICATION.md).
 
 ## Preview
 
@@ -18,6 +20,26 @@ Balanced, 120 columns; synthetic data rendered by the actual renderer, not a scr
 ```
 
 `minimal` uses one row, `balanced` two, `full` three. Row counts stay fixed for a preset, including while tools start, finish, fail or settle. Segments are removed by priority on narrow terminals: the context percentage, the stable phase survive first, then tool categories fold away. The context meter keeps its space, so a long model name is clipped before a high-usage warning can disappear. Text is grapheme-aware and width-bounded — Chinese, emoji and long paths are measured in terminal cells, not code units. See [all generated previews](docs/preview.txt).
+
+## Install
+
+Target host: **Pi 1.0.2**, package `@earendil-works/pi-coding-agent`, with **Node.js 22.19.0 or newer**. The integration was source-reviewed against that release. Older `@mariozechner` releases are not claimed compatible.
+
+Unzip the delivery and keep the `pi-hud` directory in a stable location. From a terminal, register its **absolute** path:
+
+```sh
+pi install /absolute/path/to/pi-hud
+```
+
+Then start Pi, or run `/reload` in an existing session. For a one-session trial, instead use:
+
+```sh
+pi -e /absolute/path/to/pi-hud/index.ts
+```
+
+Do not load both ways in the same session. No `npm install`, build step, API key, extra model call, tmux, or terminal font is needed for the HUD. This delivery is **not published to npm**; do not assume `npm:pi-hud` refers to this project. See [verification status](docs/VERIFICATION.md) before relying on host compatibility.
+
+To remove a registered local package, use Pi's package management (`pi remove /absolute/path/to/pi-hud`) and reload. `/hud off` only hides/disables it for the current attachment. To avoid even extension event/command registration at startup, launch with `PI_HUD_DISABLE=1` in your environment.
 
 ## Surfaces: footer (default) or widget
 
@@ -86,26 +108,6 @@ Ownership rules: `/hud off` restores the built-in footer while the HUD still own
 - **Commands:** `/hud quota on|off` (in-memory; off cancels tasks immediately), `/hud quota refresh`, `/hud quotas` (cache state, sources, times and the exact reason a profile is unavailable). Multi-profile matches show `ambiguous-profile` instead of picking by list order. MiniMax/Gemini adapter names are accepted in configuration for forward compatibility but report `unsupported-adapter` without any request.
 
 Configuration lives in the same `pi-hud.json` (`quota.profiles`, ≤16; organization/project values are account context — keep them out of shared repositories). See [configuration reference](docs/CONFIGURATION.md) and [the plan](docs/PROVIDER-LIMITS-PLAN.zh-CN.md) (Chinese) for the full contract.
-
-## Install
-
-Target host: **Pi 1.0.2**, package `@earendil-works/pi-coding-agent`, with **Node.js 22.19.0 or newer**. The integration was source-reviewed against that release. Older `@mariozechner` releases are not claimed compatible.
-
-Unzip the delivery and keep the `pi-hud` directory in a stable location. From a terminal, register its **absolute** path:
-
-```sh
-pi install /absolute/path/to/pi-hud
-```
-
-Then start Pi, or run `/reload` in an existing session. For a one-session trial, instead use:
-
-```sh
-pi -e /absolute/path/to/pi-hud/index.ts
-```
-
-Do not load both ways in the same session. No `npm install`, build step, API key, extra model call, tmux, or terminal font is needed for the HUD. This delivery is **not published to npm**; do not assume `npm:pi-hud` refers to this project. See [verification status](docs/VERIFICATION.md) before relying on host compatibility.
-
-To remove a registered local package, use Pi's package management (`pi remove /absolute/path/to/pi-hud`) and reload. `/hud off` only hides/disables it for the current attachment. To avoid even extension event/command registration at startup, launch with `PI_HUD_DISABLE=1` in your environment.
 
 ## Commands
 
@@ -188,6 +190,12 @@ For `newapi`, buffered SSE makes that generation window unreliable: the field is
 **Agents/tasks appear only through an explicit extension bridge.** A native `subagent` tool can appear as a bounded tool category, but that alone does not reveal its internal children. [Bridge protocol and examples](docs/BRIDGE.md) let a subagent or `/goal` extension publish small lifecycle records. There is no universal, preinstalled adapter for every third-party extension.
 
 **Optional Git is a cached, idle-boundary snapshot.** It deliberately ignores untracked files, submodule state, line diffs, and ahead/behind counts. `*` means tracked changes; `git:?` means unavailable, not clean. Leave it off for the strictest low-contention configuration; the footer surface still shows Pi's own cached branch name, and the widget can keep using Pi's existing footer branch display.
+
+## Runtime and optional features
+
+A passive, event-driven HUD extension for [Pi](https://github.com/earendil-works/pi), inspired by [claude-hud](https://github.com/jarrodwatts/claude-hud). It shows model/context snapshots, bounded tool-category activity, observed token/cost counters, an **opt-in full-session usage ledger**, opt-in agent/task progress, and an **opt-in, default-off provider quota row**. The default surface takes over Pi's built-in footer (an owner-approved switch after the acceptance rounds documented in `docs/`); `surface: "widget"` restores the named widget next to the built-in footer instead.
+
+**No runtime dependencies. No prompt injection. No network requests while the quota feature is off (the default). Git probing is off by default.** The only token-stream listener is a pinned bridge that samples **one first-token timestamp per assistant message** to power the `spd*` generation-speed field (algorithm and cost bounds: [docs/TOKEN-SPEED.zh-CN.md](docs/TOKEN-SPEED.zh-CN.md)); every further delta is ignored by an O(1) fused guard. History reads exist only behind the opt-in `usageScope: "session"` and are confined to one audited module. Network reads exist only behind the opt-in quota feature and are confined to one audited transport module.
 
 ## Core-loop protection
 
